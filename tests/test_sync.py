@@ -59,6 +59,70 @@ class FakeFetcher:
         return got
 
 
+YT = "https://music.youtube.com/playlist?list=PL1"
+
+
+def yt_song(n):
+    url = f"https://music.youtube.com/watch?v=y{n}"
+    spotdl = types.SimpleNamespace(url=url, name=f"Song {n}", download_url=url)
+    return SongInfo(url, f"Song {n}", ["A"], 200, False, n, spotdl)
+
+
+class YouTubePlaylistTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.music = Path(tmp.name)
+        FakeFetcher.asked, FakeFetcher.drop = [], set()
+        self.matcher = FakeMatcher()
+        for name, effect in (("read_tags", lambda path: (path.stem, 200.0)), ("read_kbps", lambda path: 256),
+                             ("read_album", lambda path: None)):
+            patcher = mock.patch.object(push, name, side_effect=effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_sync(self, songs, length):
+        own = {s.url: Match(s.url, s.name, ["A"], "A - Topic", None, 200.0, None) for s in songs}
+        playlist = Playlist(YT, "Daddy -> Ari", None, length, songs, "YouTube", own)
+        return sync.sync(YT, self.music, fetch=lambda url: playlist, matcher=self.matcher, fetcher=FakeFetcher)
+
+    def test_downloads_each_songs_own_upload_without_searching(self):
+        result = self.run_sync([yt_song(1), yt_song(3)], length=3)
+        self.assertEqual((self.matcher.found, self.matcher.described), ([], []))
+        self.assertEqual(sorted(p.name for p in result.folder.iterdir() if p.suffix == ".m4a"),
+                         ["01 - A - Song 1.m4a", "03 - A - Song 3.m4a"])
+        self.assertEqual(result.folder.name, "Daddy -_ Ari")
+        self.assertEqual(state.load(result.folder)["spotify"], YT)
+
+    def test_report_names_the_private_video_and_flags_no_video(self):
+        report = self.run_sync([yt_song(1), yt_song(3)], length=3).report
+        self.assertEqual(report.splitlines(), [
+            "Daddy -> Ari: 3 songs, 2 fine, 1 to look at",
+            "  02 Couldn't download: a private, deleted or blocked video on YouTube"])
+
+    def test_second_sync_downloads_nothing_and_removes_whats_gone(self):
+        self.run_sync([yt_song(1), yt_song(2)], length=3)
+        FakeFetcher.asked = []
+        result = self.run_sync([yt_song(1)], length=2)
+        self.assertEqual(FakeFetcher.asked, [])
+        self.assertNotIn("https://music.youtube.com/watch?v=y2", state.load(result.folder)["songs"])
+
+    def test_a_fix_wins_over_the_songs_own_upload(self):
+        result = self.run_sync([yt_song(1)], length=1)
+        data = state.load(result.folder)
+        data["fixes"]["https://music.youtube.com/watch?v=y1"] = "https://music.youtube.com/watch?v=better"
+        state.save(result.folder, data)
+        self.run_sync([yt_song(1)], length=1)
+        self.assertEqual(self.matcher.described, ["https://music.youtube.com/watch?v=better"])
+        self.assertTrue((result.folder / "01 - A - Song 1.m4a").read_text().endswith("v=better"))
+
+    def test_sync_picks_the_youtube_reader_for_a_youtube_link(self):
+        with mock.patch.object(sync.ytplaylist, "fetch", side_effect=spotify.SpotifyFailure("yt")) as fetch:
+            with self.assertRaises(spotify.SpotifyFailure):
+                sync.sync(YT, self.music)
+        fetch.assert_called_once_with(YT)
+
+
 class SyncTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

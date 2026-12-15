@@ -169,3 +169,14 @@ class ReportTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class YouTubeReportTest(unittest.TestCase):
+    def test_report_quotes_a_youtube_song_link_and_names_private_videos(self):
+        url = "https://music.youtube.com/watch?v=y1"
+        s = SongInfo(url, "Kataomoi", ["Aimer"], 266, False, 1, None)
+        playlist = Playlist("https://music.youtube.com/playlist?list=PL1", "Mix", None, 2, [s], "YouTube", {})
+        problems = checks.find(playlist, {url: None}, {})
+        lines = checks.report("Mix", playlist, problems, []).splitlines()
+        self.assertIn(f'spotify-to-yoto fix "{url}" "<YouTube link>"', lines[2])
+        self.assertEqual(lines[3], "  02 Couldn't download: a private, deleted or blocked video on YouTube")

@@ -1,4 +1,5 @@
-"""What each playlist folder remembers, in a hidden file inside it: its Spotify link, each song's file and YouTube
+"""What each playlist folder remembers, in a hidden file inside it: its Spotify link (or YouTube's: the key
+keeps its first name), each song's file and YouTube
 match, the user's fixes, and its Yoto playlist. Keeping it in the folder means a moved or renamed folder keeps it.
 """
 import contextlib
@@ -89,8 +90,8 @@ def folder_for(music, name, playlist_url):
     folder = Path(music) / safe_name(name)
     if folder.exists() and any(folder.iterdir()):
         # Another playlist with the same name, or the user's own folder: never share it. The whole id, since
-        # Spotify's own playlists all start alike.
-        folder = folder.with_name(f"{folder.name} ({playlist_url.rstrip('/').rsplit('/', 1)[-1]})")
+        # Spotify's own playlists all start alike. A YouTube link's id comes after "list=".
+        folder = folder.with_name(f"{folder.name} ({re.split(r'[/=]', playlist_url.rstrip('/'))[-1]})")
     return folder
 
 

@@ -1,5 +1,5 @@
-"""Brings one playlist's folder in line with Spotify: downloads what's new or fixed, deletes what's gone, numbers
-the songs in Spotify's order, writes the .m3u8, and reports songs that may be wrong.
+"""Brings one playlist's folder in line with Spotify, or YouTube: downloads what's new or fixed, deletes what's
+gone, numbers the songs in the playlist's order, writes the .m3u8, and reports songs that may be wrong.
 """
 import collections
 import re
@@ -7,7 +7,7 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from spotify_to_yoto import checks, download, spotify, state, youtube
+from spotify_to_yoto import checks, download, links, spotify, state, youtube, ytplaylist
 from spotify_to_yoto.matcher import Matcher, as_dict, from_dict
 from spotify_to_yoto.yoto import push
 
@@ -35,13 +35,18 @@ def _plan(playlist, data, folder, matcher, notes, redownload=False):
     """Spotify link -> Match for every song to download now; songs whose file is up to date are left out, unless
     redownload asks for every song again (from the same uploads)."""
     todo, search = {}, []
+    own = playlist.own or {}
     for song in playlist.songs:
         entry = data["songs"].get(song.url) or {}
         have = entry.get("file") and (folder / entry["file"]).exists()
         current = from_dict(entry.get("match"))
         wanted = data["fixes"].get(song.url)
+        mine = own.get(song.url) if not wanted else None  # a YouTube playlist's song: its own upload
         if redownload and have and current and (not wanted or current.url == wanted):
             todo[song.url] = current
+        elif mine:
+            if not (have and current and current.url == mine.url):
+                todo[song.url] = mine
         elif wanted:
             if not (have and current and current.url == wanted):
                 try:
@@ -156,8 +161,9 @@ def _write_m3u8(playlist, data, folder, lengths):
 def _remove_gone(playlist, data, folder, notes):
     wanted = {s.url for s in playlist.songs}
     gone = [u for u in data["songs"] if u not in wanted]
-    if gone and len(playlist.songs) < playlist.length:
-        # Spotify's listing can leave out a song it can't read; that song may still be in the playlist.
+    if gone and len(playlist.songs) < playlist.length and playlist.source != ytplaylist.SOURCE:
+        # Spotify's listing can leave out a song it can't read; that song may still be in the playlist. (YouTube's
+        # names every video, even one it won't give, so what it leaves out is gone.)
         notes.append(f"  Spotify listed {len(playlist.songs)} of {playlist.length} songs, so nothing was deleted "
                      "this time.")
         return
@@ -182,10 +188,12 @@ def _premium_note(data, folder, got):
     return [f"  {f.split(' - ')[0]} At 128 kbps: YouTube has no Premium stream for this upload." for f in files]
 
 
-def sync(url, music, fetch=spotify.fetch, matcher=None, fetcher=download.Fetcher, redownload=False):
+def sync(url, music, fetch=None, matcher=None, fetcher=download.Fetcher, redownload=False):
+    fetch = fetch or (ytplaylist.fetch if links.is_youtube(url) else spotify.fetch)
     playlist = fetch(url)
     if not playlist.songs:
-        raise spotify.SpotifyFailure(f"Spotify listed no songs for {url}, so nothing was changed.")
+        raise spotify.SpotifyFailure(f"{playlist.source} listed no songs it could give for {url}, so nothing was "
+                                     "changed.")
     folder = state.folder_for(music, playlist.name, url)
     folder.mkdir(parents=True, exist_ok=True)
     notes = []
@@ -207,6 +215,7 @@ def sync(url, music, fetch=spotify.fetch, matcher=None, fetcher=download.Fetcher
                              (folder / e["file"]).stat().st_size) for u, e in data["songs"].items() if u in lengths]
         albums = {u: push.read_album(folder / data["songs"][u]["file"]) for u in lengths}
         fixed = {u for u, link in data["fixes"].items() if matches.get(u) and matches[u].url == link}
+        fixed |= {u for u in (playlist.own or {}) if matches.get(u) and matches[u].url == u}  # chosen as fixes are
         problems = checks.find(playlist, matches, lengths, albums, fixed)
         report = "\n".join([checks.report(state.title(folder, data), playlist, problems, push.check_limits(tracks))]
                            + notes)

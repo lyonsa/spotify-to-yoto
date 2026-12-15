@@ -51,3 +51,34 @@ class ExpandTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class YouTubeLinkTest(unittest.TestCase):
+    def test_youtube_music_playlist(self):
+        self.assertEqual(links.playlist_url("https://music.youtube.com/playlist?list=PLc4tn-WbaHQ4&drli=1"),
+                         "https://music.youtube.com/playlist?list=PLc4tn-WbaHQ4")
+
+    def test_youtube_playlist_and_song_played_from_one(self):
+        want = "https://music.youtube.com/playlist?list=PLabc_1"
+        self.assertEqual(links.playlist_url("https://www.youtube.com/playlist?list=PLabc_1"), want)
+        self.assertEqual(links.playlist_url("https://www.youtube.com/watch?v=x1&list=PLabc_1&index=3"), want)
+
+    def test_youtube_song_is_not_a_playlist(self):
+        with self.assertRaises(links.LinkError) as err:
+            links.playlist_url("https://youtu.be/abc")
+        self.assertIn("isn't a playlist", str(err.exception))
+
+    def test_is_youtube(self):
+        self.assertTrue(links.is_youtube("https://music.youtube.com/playlist?list=PL1"))
+        self.assertTrue(links.is_youtube("https://music.youtube.com/watch?v=x"))
+        self.assertFalse(links.is_youtube(PLAYLIST))
+
+    def test_track_url_takes_a_youtube_song(self):
+        self.assertEqual(links.track_url("https://youtu.be/Lr0UOKd1dd0?si=q"),
+                         "https://music.youtube.com/watch?v=Lr0UOKd1dd0")
+        self.assertEqual(links.track_url("https://www.youtube.com/watch?v=Lr0UOKd1dd0&list=PL1"),
+                         "https://music.youtube.com/watch?v=Lr0UOKd1dd0")
+
+    def test_expand_takes_youtube_links(self):
+        self.assertEqual(links.expand(["https://music.youtube.com/playlist?list=PL1&si=z"]),
+                         ["https://music.youtube.com/playlist?list=PL1"])
