@@ -199,6 +199,9 @@ def sync(url, music, fetch=None, matcher=None, fetcher=download.Fetcher, redownl
     notes = []
     with state.locked(folder):
         data = state.load(folder)
+        if playlist.gone is not None:
+            playlist = ytplaylist.with_fixes(playlist, data["fixes"])
+            data["gone"] = sorted(playlist.gone.values())  # so "fix" finds the playlist from a gone video's link
         data.update(spotify=url, name=playlist.name, cover=playlist.cover)
         _sweep(data, folder)
         _remove_gone(playlist, data, folder, notes)
