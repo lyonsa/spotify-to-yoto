@@ -107,6 +107,10 @@ def report(name, playlist, problems, limit_lines):
         head = f"  {p.position:0{width}d} {KINDS[p.kind]}:"
         if p.kind == "unreadable":
             lines.append(f"{head} {UNREADABLE.get(playlist.source, UNREADABLE['Spotify'])}")
+            link = (playlist.gone or {}).get(p.position)
+            if link:
+                lines.append(f"{' ' * (width + 3)}To replace it: find it on https://music.youtube.com, then "
+                             f"{_fix(link)}")
             continue
         lines.append(f"{head} {', '.join(p.song.artists)} - {p.song.name} ({p.detail})")
         pad = " " * (width + 3)

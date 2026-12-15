@@ -81,10 +81,31 @@ class YouTubePlaylistTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
-    def run_sync(self, songs, length):
+    def run_sync(self, songs, length, gone=None):
         own = {s.url: Match(s.url, s.name, ["A"], "A - Topic", None, 200.0, None) for s in songs}
-        playlist = Playlist(YT, "Daddy -> Ari", None, length, songs, "YouTube", own)
+        playlist = Playlist(YT, "Daddy -> Ari", None, length, songs, "YouTube", own, gone or {})
         return sync.sync(YT, self.music, fetch=lambda url: playlist, matcher=self.matcher, fetcher=FakeFetcher)
+
+    def test_a_fixed_gone_video_downloads_in_its_place(self):
+        dead = "https://music.youtube.com/watch?v=dead"
+        result = self.run_sync([yt_song(1), yt_song(3)], length=3, gone={2: dead})
+        self.assertEqual(state.load(result.folder)["gone"], [dead])
+        self.assertEqual(state.find_songs(self.music, dead), [result.folder])
+        data = state.load(result.folder)
+        data["fixes"][dead] = "https://music.youtube.com/watch?v=new"
+
+        def with_fixes(playlist, fixes):
+            stand_in = SongInfo(dead, "Song 2", ["A"], 200, False, 2,
+                                types.SimpleNamespace(url=dead, name="Song 2", download_url=fixes[dead]))
+            return playlist._replace(songs=sorted(playlist.songs + [stand_in], key=lambda s: s.position), gone={})
+
+        state.save(result.folder, data)
+        with mock.patch.object(sync.ytplaylist, "with_fixes", side_effect=with_fixes):
+            result = self.run_sync([yt_song(1), yt_song(3)], length=3, gone={2: dead})
+        self.assertEqual(self.matcher.described, ["https://music.youtube.com/watch?v=new"])
+        self.assertTrue((result.folder / "02 - A - Song 2.m4a").read_text().endswith("v=new"))
+        self.assertEqual(result.report, "Daddy -> Ari: 3 songs, all fine")
+        self.assertEqual(state.load(result.folder)["gone"], [])
 
     def test_downloads_each_songs_own_upload_without_searching(self):
         result = self.run_sync([yt_song(1), yt_song(3)], length=3)
@@ -95,10 +116,13 @@ class YouTubePlaylistTest(unittest.TestCase):
         self.assertEqual(state.load(result.folder)["spotify"], YT)
 
     def test_report_names_the_private_video_and_flags_no_video(self):
-        report = self.run_sync([yt_song(1), yt_song(3)], length=3).report
+        dead = "https://music.youtube.com/watch?v=dead"
+        report = self.run_sync([yt_song(1), yt_song(3)], length=3, gone={2: dead}).report
         self.assertEqual(report.splitlines(), [
             "Daddy -> Ari: 3 songs, 2 fine, 1 to look at",
-            "  02 Couldn't download: a private, deleted or blocked video on YouTube"])
+            "  02 Couldn't download: a private, deleted or blocked video on YouTube",
+            f'     To replace it: find it on https://music.youtube.com, then spotify-to-yoto fix "{dead}" '
+            '"<YouTube link>"'])
 
     def test_second_sync_downloads_nothing_and_removes_whats_gone(self):
         self.run_sync([yt_song(1), yt_song(2)], length=3)

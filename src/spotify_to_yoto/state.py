@@ -96,8 +96,9 @@ def folder_for(music, name, playlist_url):
 
 
 def find_songs(music, track_url):
-    """Every playlist folder that has the song."""
-    return [folder for folder in _folders(music) if track_url in load(folder)["songs"]]
+    """Every playlist folder that has the song, or had it as a video YouTube no longer gives."""
+    return [folder for folder in _folders(music)
+            if track_url in load(folder)["songs"] or track_url in load(folder).get("gone", [])]
 
 
 @contextlib.contextmanager

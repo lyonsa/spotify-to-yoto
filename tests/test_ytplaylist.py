@@ -83,5 +83,42 @@ class FetchTest(unittest.TestCase):
             self.assertNotIn("cookiesfrombrowser", ytplaylist._options())
 
 
+    def test_gone_videos_keep_their_place_and_link(self):
+        got = ytplaylist.fetch(URL)
+        self.assertEqual(got.gone, {2: "https://music.youtube.com/watch?v=gone"})
+
+    def test_listing_is_read_signed_out_then_signed_in(self):
+        tries = []
+
+        def listing(ydl, url, download=False, process=True):
+            if ydl.options.get("extract_flat"):
+                tries.append("cookiesfrombrowser" in ydl.options)
+                if len(tries) == 1:
+                    raise Exception("This playlist is private")
+                return LISTING
+            return FakeYDL.extract_info(ydl, url, download, process)
+
+        with mock.patch.object(ytplaylist.download, "_browser", {"browser": "dia"}), \
+                mock.patch.object(FakeYDL, "extract_info", listing):
+            self.assertEqual(ytplaylist.fetch(URL).length, 3)
+        self.assertEqual(tries, [False, True])
+
+    def test_a_fix_puts_a_gone_video_back_in_its_place(self):
+        playlist = ytplaylist.fetch(URL)
+        fixed = ytplaylist.with_fixes(playlist, {"https://music.youtube.com/watch?v=gone":
+                                                 "https://music.youtube.com/watch?v=b"})
+        self.assertEqual(fixed.gone, {})
+        self.assertEqual([s.position for s in fixed.songs], [1, 2, 3])
+        back = fixed.songs[1]
+        self.assertEqual((back.url, back.song.url, back.song.download_url, back.name),
+                         ("https://music.youtube.com/watch?v=gone", "https://music.youtube.com/watch?v=gone",
+                          "https://music.youtube.com/watch?v=b", "Sunflower (Spider-Man)"))
+        self.assertNotIn(back.url, fixed.own)  # downloaded as a fix
+
+    def test_no_fixes_changes_nothing(self):
+        playlist = ytplaylist.fetch(URL)
+        self.assertIs(ytplaylist.with_fixes(playlist, {}), playlist)
+
+
 if __name__ == "__main__":
     unittest.main()

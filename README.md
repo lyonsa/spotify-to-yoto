@@ -81,8 +81,8 @@ spotify-to-yoto "https://music.youtube.com/playlist?list=PL…"
 ```
 
 Each song is already a YouTube upload, so nothing is matched: it downloads the playlist's own uploads, and the
-report only flags a download that failed or broke off. A private, deleted or blocked video can't be downloaded,
-and the report names its position. With YouTube Premium on, songs YouTube keeps for signed-in listeners come down
+report only flags a download that failed or broke off. A private, deleted or blocked video can't be downloaded:
+the report names its position and its link, and `fix` with that link puts another upload in its place. With YouTube Premium on, songs YouTube keeps for signed-in listeners come down
 too, and so does a private playlist of your own. To swap a song for another upload, `fix` takes the song's YouTube
 link, as the report shows it:
 
