@@ -132,7 +132,7 @@ def spotify_cover(url):
             data, kind = r.read(), r.headers.get("Content-Type") or "image/jpeg"
         return upload_cover(data, kind)
     except (OSError, YotoError) as exc:
-        print(f"Couldn't add the Spotify cover ({exc}). Add one in the Yoto app.", flush=True)
+        print(f"Couldn't add the playlist's cover ({exc}). Add one in the Yoto app.", flush=True)
         return None
 
 

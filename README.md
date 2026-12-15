@@ -72,6 +72,24 @@ alias spotify-to-yoto="noglob spotify-to-yoto"
 Give it one link, several, or a text file with one link a line (lines starting with `#` are skipped). The playlist
 must be public on Spotify.
 
+### A YouTube Music playlist
+
+A YouTube Music (or YouTube) playlist link works too:
+
+```sh
+spotify-to-yoto "https://music.youtube.com/playlist?list=PL…"
+```
+
+Each song is already a YouTube upload, so nothing is matched: it downloads the playlist's own uploads, and the
+report only flags a download that failed or broke off. A private, deleted or blocked video can't be downloaded,
+and the report names its position. With YouTube Premium on, songs YouTube keeps for signed-in listeners come down
+too, and so does a private playlist of your own. To swap a song for another upload, `fix` takes the song's YouTube
+link, as the report shows it:
+
+```sh
+spotify-to-yoto fix "https://music.youtube.com/watch?v=…" "https://music.youtube.com/watch?v=…"
+```
+
 Each playlist gets a folder named after it, inside your music folder (`~/Music/spotify-to-yoto` unless you change
 it). The songs are named `07 - Artist - Title.m4a`, numbered in the playlist's order, and a `<playlist>.m3u8` sits
 beside the folder. Two songs with the same artist and title (say, one from the album and one from a single) get

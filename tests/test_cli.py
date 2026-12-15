@@ -129,6 +129,16 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.sync.call_args.args, (A, self.music))
         self.assertIn("Mix A: 2 songs", out)
 
+    def test_fix_takes_a_youtube_playlists_song(self):
+        folder = self.fake_sync(A, self.music).folder
+        song = "https://music.youtube.com/watch?v=y1"
+        data = state.load(folder)
+        data["songs"][song] = {"file": None, "base": None, "position": 1, "match": None}
+        state.save(folder, data)
+        code, _, _ = self.run_cli("fix", "https://youtu.be/y1?si=q", "https://youtu.be/better")
+        self.assertEqual(code, 0)
+        self.assertEqual(state.load(folder)["fixes"], {song: "https://music.youtube.com/watch?v=better"})
+
     def test_fix_takes_short_links(self):
         folder = self.fake_sync(A, self.music).folder
         data = state.load(folder)

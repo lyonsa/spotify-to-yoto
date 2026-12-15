@@ -7,8 +7,9 @@ from spotdl.utils.spotify import SpotifyClient
 
 SongInfo = collections.namedtuple("SongInfo", "url name artists duration explicit position song")
 # length is Spotify's count of the playlist's items, so a position with no song is one spotDL can't read: a file of
-# the user's own, or a song gone from Spotify.
-Playlist = collections.namedtuple("Playlist", "url name cover length songs")
+# the user's own, or a song gone from Spotify. source names where the playlist lives, for the report; own is, for a
+# YouTube playlist, each song's link -> its Match: the upload to download, since the song is that upload.
+Playlist = collections.namedtuple("Playlist", "url name cover length songs source own", defaults=("Spotify", None))
 
 
 class SpotifyFailure(Exception):

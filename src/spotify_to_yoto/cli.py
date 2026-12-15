@@ -1,6 +1,5 @@
 """The spotify-to-yoto command: sync playlists (and push them with --push), push, fix a match, and settings."""
 import argparse
-import re
 import sys
 from pathlib import Path
 
@@ -17,7 +16,6 @@ PROG = "spotify-to-yoto"
 # (requests' errors are OSErrors) and files a player or virus scanner holds open on Windows.
 FAILURES = (links.LinkError, spotify.SpotifyFailure, state.LockedError, push.PushError, YotoError, AuthError,
             DownloaderError, AudioProviderError, OSError)
-YOUTUBE = re.compile(r"^https?://(?:(?:www|m|music)\.)?(?:youtube\.com/watch\?(?:.*&)?v=|youtu\.be/)([\w-]+)")
 
 
 def _fail(exc):
@@ -56,9 +54,9 @@ def _start():
 
 def cmd_sync(argv):
     parser = argparse.ArgumentParser(
-        prog=PROG, description="Download Spotify playlists from YouTube Music, check the matches, and put them on "
-                               "Yoto. Other commands: push, fix, status, settings (add --help to any).")
-    parser.add_argument("links", nargs="+", help="Spotify playlist links, or text files with one link a line")
+        prog=PROG, description="Download Spotify or YouTube Music playlists from YouTube Music, check the matches, and "
+                               "put them on Yoto. Other commands: push, fix, status, settings (add --help to any).")
+    parser.add_argument("links", nargs="+", help="Spotify or YouTube Music playlist links, or text files with one link a line")
     parser.add_argument("--push", action="store_true", help="put each playlist on Yoto straight after its download")
     parser.add_argument("--redownload", action="store_true",
                         help="download every song again from the same uploads, e.g. at 256 kbps after turning on "
@@ -94,7 +92,7 @@ def cmd_sync(argv):
 
 
 def _folder(arg, music):
-    """A playlist folder from a Spotify link, a folder name, or a folder dragged in (its full path)."""
+    """A playlist folder from a playlist link, a folder name, or a folder dragged in (its full path)."""
     if arg.strip().lower().startswith(("http", "spotify:")):
         url = links.playlist_url(arg)
         found = state.find_folder(music, url)
@@ -107,7 +105,7 @@ def _folder(arg, music):
 
 def cmd_push(argv):
     parser = argparse.ArgumentParser(prog=f"{PROG} push", description="Put playlists already downloaded on Yoto.")
-    parser.add_argument("playlists", nargs="+", help="Spotify playlist links, or folder names or paths")
+    parser.add_argument("playlists", nargs="+", help="playlist links, or folder names or paths")
     parser.add_argument("--music", help="the folder that holds one folder per playlist, for this run")
     args = parser.parse_args(argv)
     music = settings.music(args.music)
@@ -124,13 +122,14 @@ def cmd_push(argv):
 def cmd_fix(argv):
     parser = argparse.ArgumentParser(prog=f"{PROG} fix",
                                      description="Use another YouTube upload for one song, now and in later syncs.")
-    parser.add_argument("song", help="the song's Spotify link, as the report shows it")
+    parser.add_argument("song", help="the song's Spotify link (YouTube link, in a YouTube playlist), as the report "
+                                         "shows it")
     parser.add_argument("youtube", help="the YouTube or YouTube Music link to use instead")
     parser.add_argument("--music", help="the folder that holds one folder per playlist, for this run")
     args = parser.parse_args(argv)
     music = settings.music(args.music)
-    m = YOUTUBE.match(args.youtube.strip())
-    if not m:
+    link = links.youtube_song(args.youtube)
+    if not link:
         _fail(f"{args.youtube} isn't a YouTube link. Use one like https://music.youtube.com/watch?v=…")
         return 1
     try:
@@ -142,7 +141,6 @@ def cmd_fix(argv):
     if not folders:
         _fail(f"{track} isn't in any playlist in {music}.")
         return 1
-    link = f"https://music.youtube.com/watch?v={m.group(1)}"
     try:
         _start()
         matcher.Matcher().describe(link)  # a dead or private video is refused now, not on every later sync
@@ -179,7 +177,7 @@ def cmd_status(argv):
     parser = argparse.ArgumentParser(prog=f"{PROG} status",
                                      description="Show each playlist's last report and whether Yoto is up to date, "
                                                  "without asking Spotify or YouTube.")
-    parser.add_argument("playlists", nargs="*", help="Spotify playlist links, or folder names or paths; none for all")
+    parser.add_argument("playlists", nargs="*", help="playlist links, or folder names or paths; none for all")
     parser.add_argument("--music", help="the folder that holds one folder per playlist, for this run")
     args = parser.parse_args(argv)
     music = settings.music(args.music)

@@ -21,6 +21,12 @@ VERSION_WORDS = ("live", "remix", "karaoke", "instrumental", "cover", "sped up",
 SLACK = 3  # seconds a download may differ from Spotify's length
 CUT_OFF = 10  # seconds short of YouTube's own length that mean the download broke off
 FIX = 'spotify-to-yoto fix {track} "<YouTube link>"'  # quoted: zsh reads the ? in a YouTube link as a pattern
+UNREADABLE = {"Spotify": "a file of your own on Spotify, or a song no longer on Spotify",
+              "YouTube": "a private, deleted or blocked video on YouTube"}
+
+
+def _fix(track):
+    return FIX.format(track=f'"{track}"' if "?" in track else track)  # a YouTube playlist's song is a YouTube link
 
 
 def _same_artist(song, match):
@@ -100,13 +106,13 @@ def report(name, playlist, problems, limit_lines):
     for p in problems:
         head = f"  {p.position:0{width}d} {KINDS[p.kind]}:"
         if p.kind == "unreadable":
-            lines.append(f"{head} a file of your own on Spotify, or a song no longer on Spotify")
+            lines.append(f"{head} {UNREADABLE.get(playlist.source, UNREADABLE['Spotify'])}")
             continue
         lines.append(f"{head} {', '.join(p.song.artists)} - {p.song.name} ({p.detail})")
         pad = " " * (width + 3)
         if p.kind == "missing":
-            lines.append(f"{pad}To add it: find it on https://music.youtube.com, then {FIX.format(track=p.song.url)}")
+            lines.append(f"{pad}To add it: find it on https://music.youtube.com, then {_fix(p.song.url)}")
         else:
             lines.append(f"{pad}Listen: {p.match.url}")
-            lines.append(f"{pad}To replace it: {FIX.format(track=p.song.url)}")
+            lines.append(f"{pad}To replace it: {_fix(p.song.url)}")
     return "\n".join(lines)

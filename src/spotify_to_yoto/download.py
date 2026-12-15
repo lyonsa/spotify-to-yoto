@@ -18,6 +18,11 @@ def use_sign_in(config):
     _browser = config or None
 
 
+def sign_in_options():
+    """The sign-in as yt-dlp's Python options, for reading YouTube outside spotDL; none when Premium is off."""
+    return {"cookiesfrombrowser": (_browser["browser"], None, None, None)} if _browser else {}
+
+
 def premium():
     return _sign_in is not None
 
