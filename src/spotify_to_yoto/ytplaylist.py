@@ -8,12 +8,16 @@ import yt_dlp
 from spotdl.types.song import Song
 
 from spotify_to_yoto import download
-from spotify_to_yoto.matcher import Match
+from spotify_to_yoto.matcher import Match, plain
 from spotify_to_yoto.spotify import Playlist, SongInfo, SpotifyFailure
 
 SOURCE = "YouTube"
 LOOKUPS_AT_ONCE = 8
 TOPIC = re.compile(r"\s+-\s+Topic$")
+# A music video's title says what it is: "(Official Video)", "[Official Lyric Video]", "[MV] ".
+VIDEO_WORDS = r"official|lyrics?|video|audio|mv|m/v|hd|4k|visuali[sz]er"
+VIDEO_TAG = re.compile(r"\s*[\(\[][^\)\]]*\b(?:" + VIDEO_WORDS + r")\b[^\)\]]*[\)\]]", re.IGNORECASE)
+MV_FRONT = re.compile(r"^\s*\[(?:mv|m/v)\]\s*", re.IGNORECASE)
 
 
 class _Silent:
@@ -59,17 +63,26 @@ def _unique(names):
     return list(dict.fromkeys(n for n in names if n))
 
 
+def _squashed(name):
+    """A name to compare without spaces or punctuation: "carseatheadrest" is "Car Seat Headrest"."""
+    return plain(name).replace(" ", "")
+
+
 def _name_and_artists(info):
-    """YouTube Music's own track and artists; for a music video, its title with any "Artist - " in front taken
-    off, and its channel."""
-    channel = TOPIC.sub("", info.get("channel") or info.get("uploader") or "")
+    """YouTube Music's own track and artists; for a music video, its title without what says it's a video
+    ("(Official Video)") or the artist in front ("Artist - "), and its channel."""
+    channel = TOPIC.sub("", info.get("channel") or info.get("uploader") or "").strip()
     artists = _unique(info.get("artists") or ([info["artist"]] if info.get("artist") else []))
     if info.get("track"):
         return info["track"], artists or [channel]
-    title = info.get("title") or ""
+    title = " ".join(VIDEO_TAG.sub("", MV_FRONT.sub("", info.get("title") or "")).split()) or info.get("title") or ""
     front, dash, rest = title.partition(" - ")
-    if dash and channel and channel.casefold() in front.casefold():
-        return rest, artists or _unique(re.split(r",\s*|\s+&\s+", front))
+    known = [_squashed(n) for n in artists + [channel] if _squashed(n)]
+    if dash and rest and any(k in _squashed(front) or _squashed(front) in k for k in known if _squashed(front)):
+        # The front is one artist when it's the channel's whole name ("Earth, Wind & Fire"), else several
+        # ("Post Malone, Swae Lee" on Post Malone's channel).
+        whole = _squashed(front) in known
+        return rest.strip('"“”'), artists or ([front] if whole else _unique(re.split(r",\s*|\s+&\s+", front)))
     return title, artists or [channel]
 
 
@@ -120,19 +133,21 @@ def fetch(url):
 
 
 def with_fixes(playlist, fixes):
-    """The playlist with each gone video the user fixed back in its place, kept under the gone video's link and
-    downloaded from the fix."""
+    """The playlist with each song the user fixed named and tagged from its fix (its title, artists and album,
+    not the video's it replaces), and each gone video they fixed back in its place. Either is kept under its
+    playlist link and downloaded from the fix."""
     found = {p: link for p, link in (playlist.gone or {}).items() if fixes.get(link)}
+    found.update({s.position: s.url for s in playlist.songs if fixes.get(s.url)})
     if not found:
         return playlist
     with ThreadPoolExecutor(max_workers=LOOKUPS_AT_ONCE) as pool:
         details = dict(zip(found, pool.map(lambda p: _details(fixes[found[p]].rsplit("v=", 1)[-1]), found)))
-    songs, gone = list(playlist.songs), dict(playlist.gone)
+    by_position = {s.position: s for s in playlist.songs}
+    gone = dict(playlist.gone or {})
     for position, info in details.items():
-        if info:
-            song, _ = _song(info, position, playlist.length, {"title": playlist.name, "webpage_url": playlist.url},
-                            url=found[position])
-            songs.append(song)
-            del gone[position]
-    songs.sort(key=lambda s: s.position)
-    return playlist._replace(songs=songs, gone=gone)
+        if info:  # a fix YouTube won't describe leaves the song as it was; the download then reports it
+            by_position[position], _ = _song(info, position, playlist.length,
+                                             {"title": playlist.name, "webpage_url": playlist.url},
+                                             url=found[position])
+            gone.pop(position, None)
+    return playlist._replace(songs=sorted(by_position.values(), key=lambda s: s.position), gone=gone)

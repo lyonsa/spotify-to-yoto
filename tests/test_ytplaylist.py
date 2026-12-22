@@ -120,5 +120,44 @@ class FetchTest(unittest.TestCase):
         self.assertIs(ytplaylist.with_fixes(playlist, {}), playlist)
 
 
+    def test_a_fixed_song_takes_its_name_from_the_fix(self):
+        playlist = ytplaylist.fetch(URL)
+        fixed = ytplaylist.with_fixes(playlist, {"https://music.youtube.com/watch?v=b":
+                                                 "https://music.youtube.com/watch?v=a"})
+        song = fixed.songs[1]
+        self.assertEqual((song.url, song.position, song.name, song.song.album_name, song.song.download_url),
+                         ("https://music.youtube.com/watch?v=b", 3, "Everything Stays", "Adventure Time, Vol.3",
+                          "https://music.youtube.com/watch?v=a"))
+        self.assertEqual(len(fixed.songs), 2)
+
+
+class MusicVideoNameTest(unittest.TestCase):
+    def name(self, title, channel, **more):
+        return ytplaylist._name_and_artists({"title": title, "channel": channel, **more})
+
+    def test_video_words_and_the_artist_in_front_go(self):
+        self.assertEqual(self.name("Christine and the Queens - Tilted (Official Video)", "Christine and the Queens "),
+                         ("Tilted", ["Christine and the Queens"]))
+        self.assertEqual(self.name("Earth, Wind & Fire - September (Official Audio)", "Earth Wind & Fire"),
+                         ("September", ["Earth, Wind & Fire"]))
+        self.assertEqual(self.name('Car Seat Headrest - "Can\'t Cool Me Down" (Official Lyric Video)', "carseatheadrest"),
+                         ("Can't Cool Me Down", ["Car Seat Headrest"]))
+        self.assertEqual(self.name("Dreamland (Official lyric video)", "Pet Shop Boys", artists=["Pet Shop Boys"]),
+                         ("Dreamland", ["Pet Shop Boys"]))
+        self.assertEqual(self.name("[MV] APRIL _ Oh! my mistake", "1theK"), ("APRIL _ Oh! my mistake", ["1theK"]))
+
+    def test_whats_not_about_the_video_stays(self):
+        self.assertEqual(self.name("Janelle Monae-Tightrope (Feat.Big Boi)", "MusicJustForYou"),
+                         ("Janelle Monae-Tightrope (Feat.Big Boi)", ["MusicJustForYou"]))
+        self.assertEqual(self.name("Me lost me cookie at the disco (1979)", "Fan"),
+                         ("Me lost me cookie at the disco (1979)", ["Fan"]))
+        # A fan's upload: the front isn't the channel, so nothing is guessed.
+        self.assertEqual(self.name("Tracy Chapman - Fast car", "Legion Music"),
+                         ("Tracy Chapman - Fast car", ["Legion Music"]))
+
+    def test_a_title_of_only_video_words_is_kept(self):
+        self.assertEqual(self.name("(Official Video)", "Band"), ("(Official Video)", ["Band"]))
+
+
 if __name__ == "__main__":
     unittest.main()
